@@ -446,13 +446,11 @@ public class PulseDevice : MonoBehaviour
             );
         }
 
-        // 12.4. Activar el Muzzle Flash existente.
+
+        // 12.4. Activar el Muzzle Flash.
         ActivateMuzzleFlash();
 
-        // 12.5. Aplicar el retroceso visual únicamente a un disparo válido.
-        StartWeaponRecoil();
-
-        // 12.5. Ejecutar Raycast.
+        // 12.5. Ejecutar Raycast inmediatamente.
         Vector3 hitPoint =
             rayOrigin + rayDirection * pulseRange;
 
@@ -471,15 +469,8 @@ public class PulseDevice : MonoBehaviour
 
             if (enableDebugLogs)
             {
-                Debug.Log(
-                    "PULSE HIT POINT: " + hit.point,
-                    this
-                );
-
-                Debug.Log(
-                    "PULSE IMPACT: " + hit.collider.name,
-                    this
-                );
+                Debug.Log("PULSE HIT POINT: " + hit.point, this);
+                Debug.Log("PULSE IMPACT: " + hit.collider.name, this);
             }
         }
         else if (enableDebugLogs)
@@ -490,7 +481,7 @@ public class PulseDevice : MonoBehaviour
             );
         }
 
-        // 12.6. Mostrar dirección del Raycast en Scene View.
+        // 12.6. Mostrar dirección del Raycast.
         if (showDebugRay)
         {
             Debug.DrawRay(
@@ -501,10 +492,11 @@ public class PulseDevice : MonoBehaviour
             );
         }
 
-        // 12.7. Determinar el origen visual en la boca del arma.
+        // 12.7. Capturar la posición ORIGINAL de la boca del arma.
+        // Esto ocurre antes de iniciar el retroceso.
         Vector3 visualOrigin = GetMuzzlePosition(rayOrigin);
 
-        // 12.8. Iniciar el rayo visual y, si corresponde, el efecto de impacto.
+        // 12.8. Iniciar el rayo visual desde la posición capturada.
         StartCoroutine(
             AnimateLaserBeam(
                 visualOrigin,
@@ -513,6 +505,10 @@ public class PulseDevice : MonoBehaviour
                 hasHit ? hit : default
             )
         );
+
+        // 12.9. Iniciar el retroceso después de registrar el disparo.
+        StartWeaponRecoil();
+
     }
 
 

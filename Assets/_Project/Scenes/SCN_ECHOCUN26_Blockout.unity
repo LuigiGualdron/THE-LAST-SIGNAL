@@ -27608,7 +27608,7 @@ Transform:
   m_GameObject: {fileID: 303462662}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.189, y: -0.137, z: 0.45}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -288744,27 +288744,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2774220344278030320, guid: 1eecf3352e9705948a0a480d9a8d0bb9, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.17863517
+      value: 0.12049835
       objectReference: {fileID: 0}
     - target: {fileID: 2774220344278030320, guid: 1eecf3352e9705948a0a480d9a8d0bb9, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.17863517
+      value: 0.12049835
       objectReference: {fileID: 0}
     - target: {fileID: 2774220344278030320, guid: 1eecf3352e9705948a0a480d9a8d0bb9, type: 3}
       propertyPath: m_LocalScale.z
-      value: 0.17863517
+      value: 0.12049835
       objectReference: {fileID: 0}
     - target: {fileID: 2774220344278030320, guid: 1eecf3352e9705948a0a480d9a8d0bb9, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.261
+      value: 0.27106
       objectReference: {fileID: 0}
     - target: {fileID: 2774220344278030320, guid: 1eecf3352e9705948a0a480d9a8d0bb9, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.64708
+      value: -0.54748
       objectReference: {fileID: 0}
     - target: {fileID: 2774220344278030320, guid: 1eecf3352e9705948a0a480d9a8d0bb9, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0.68334
+      value: 0.611
       objectReference: {fileID: 0}
     - target: {fileID: 2774220344278030320, guid: 1eecf3352e9705948a0a480d9a8d0bb9, type: 3}
       propertyPath: m_LocalRotation.w
@@ -428506,13 +428506,13 @@ MonoBehaviour:
   muzzlePoint: {fileID: 1072311055}
   muzzleFlash: {fileID: 1861573884}
   weaponRecoilRoot: {fileID: 32380267}
-  recoilDistance: 0.1
-  recoilAngle: 20
-  recoilKickDuration: 0.1
-  recoilRecoveryDuration: 0.3
+  recoilDistance: 0.045
+  recoilAngle: 5
+  recoilKickDuration: 0.05
+  recoilRecoveryDuration: 0.2
   laserBeamPrefab: {fileID: 3431234662151169724, guid: fd9f632afe0db264fae758cd69707cae, type: 3}
   impactEffectPrefab: {fileID: 178624291053101462, guid: fce1befa302e9bc4fb74c219e90c2c6a, type: 3}
-  beamTravelDuration: 0.08
+  beamTravelDuration: 0.04
   beamHoldDuration: 0.04
   burnMarkDuration: 5
   impactSurfaceOffset: 0.01
