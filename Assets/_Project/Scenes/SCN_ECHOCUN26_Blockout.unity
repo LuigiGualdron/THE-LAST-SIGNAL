@@ -16964,6 +16964,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -3910990755373119420, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
   m_PrefabInstance: {fileID: 1834123487}
   m_PrefabAsset: {fileID: 0}
+--- !u!111 &189688694 stripped
+Animation:
+  m_CorrespondingSourceObject: {fileID: -2272193907538426981, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
+  m_PrefabInstance: {fileID: 1834123487}
+  m_PrefabAsset: {fileID: 0}
 --- !u!43 &191477990
 Mesh:
   m_ObjectHideFlags: 0
@@ -42461,6 +42466,8 @@ GameObject:
   - component: {fileID: 511829236}
   - component: {fileID: 511829235}
   - component: {fileID: 511829234}
+  - component: {fileID: 511829238}
+  - component: {fileID: 511829237}
   m_Layer: 6
   m_Name: ENEMI_ROOT
   m_TagString: Enemy
@@ -42489,7 +42496,7 @@ MonoBehaviour:
   velocidadMinimaMovimiento: 0.25
   distanciaEvasion: 4
   anguloEvasion: 110
-  jugador: {fileID: 0}
+  jugador: {fileID: 1969657830}
   rangoVision: 12
   anguloVision: 110
   alturaOjos: 1.2
@@ -42501,7 +42508,7 @@ MonoBehaviour:
   cooldownAtaque: 0.8
   margenGolpeAtaque: 0.7
   usarTresGolpesCombo: 1
-  animationLegacy: {fileID: 0}
+  animationLegacy: {fileID: 189688694}
   nombreClipCaminar: Walking_Scan_with_Sudden_Look_Back
   nombreClipPersecucion: Walking
   nombreClipGiro: Walk_Turn_Left_with_Weapon
@@ -42547,13 +42554,51 @@ Transform:
   m_GameObject: {fileID: 511829233}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1.1028, y: 0.87786, z: -0.24579}
+  m_LocalPosition: {x: 2.597, y: 0.16, z: 40.74}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 189688693}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!136 &511829237
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511829233}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.5
+  m_Height: 2
+  m_Direction: 1
+  m_Center: {x: 0, y: 1, z: 0}
+--- !u!114 &511829238
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511829233}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0778a6909404b8e43a2439e98bfc98d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PulseTarget
+  incapacitationDuration: 4
+  ignoreRepeatedHits: 1
+  enableDebugLogs: 1
 --- !u!43 &516786392
 Mesh:
   m_ObjectHideFlags: 0
@@ -278131,15 +278176,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 4.709
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.811
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 40.181
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
       propertyPath: m_LocalRotation.w
@@ -278177,6 +278222,10 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 6
       objectReference: {fileID: 0}
+    - target: {fileID: -2272193907538426981, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
+      propertyPath: m_Animation
+      value: 
+      objectReference: {fileID: -5271472598308628530, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
     - target: {fileID: -1074862224809515600, guid: 10d2d47ce12bd5d4088f5e4227faf0c1, type: 3}
       propertyPath: m_Layer
       value: 6
