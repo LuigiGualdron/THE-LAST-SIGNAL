@@ -78,9 +78,24 @@ public class PulseDevice : MonoBehaviour
     [Tooltip("Particle System PS_MuzzleFlash ubicado en POINT_Muzzle.")]
     [SerializeField] private ParticleSystem muzzleFlash;
 
+    // =====================================================================
+    // 05. CONFIGURACIÓN DE AUDIO
+    // =====================================================================
+
+    [Header("Pulse Audio")]
+
+    [Tooltip("AudioSource encargado de reproducir los sonidos del dispositivo.")]
+    [SerializeField] private AudioSource pulseAudioSource;
+
+    [Tooltip("Clip de sonido correspondiente al disparo energético.")]
+    [SerializeField] private AudioClip laserShotClip;
+
+    [Tooltip("Volumen del sonido del disparo.")]
+    [SerializeField, Range(0f, 1f)]
+    private float laserShotVolume = 0.8f;
 
     // =====================================================================
-    // 05. CONFIGURACIÓN DEL RETROCESO (RECOIL)
+    // 06. CONFIGURACIÓN DEL RETROCESO (RECOIL)
     // =====================================================================
 
     [Header("Weapon Recoil")]
@@ -102,7 +117,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 06. EFECTOS VISUALES DEL PULSO
+    // 07. EFECTOS VISUALES DEL PULSO
     // =====================================================================
 
     [Header("Pulse Visual Effects")]
@@ -127,7 +142,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 07. CONFIGURACIÓN DE DIAGNÓSTICO
+    // 08. CONFIGURACIÓN DE DIAGNÓSTICO
     // =====================================================================
 
     [Header("Debug Configuration")]
@@ -140,7 +155,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 08. VARIABLES INTERNAS
+    // 09. VARIABLES INTERNAS
     // =====================================================================
 
     // Acción del Input System que detecta la activación del disparo.
@@ -167,7 +182,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 09. INICIALIZACIÓN Y VALIDACIÓN DE REFERENCIAS
+    // 10. INICIALIZACIÓN Y VALIDACIÓN DE REFERENCIAS
     // =====================================================================
 
     /// <summary>
@@ -233,7 +248,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 10. ACTIVACIÓN Y DESACTIVACIÓN DEL INPUT SYSTEM
+    // 11. ACTIVACIÓN Y DESACTIVACIÓN DEL INPUT SYSTEM
     // =====================================================================
 
     /// <summary>
@@ -283,7 +298,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 11. CONFIGURACIÓN INICIAL DE LOS EFECTOS VISUALES
+    // 12. CONFIGURACIÓN INICIAL DE LOS EFECTOS VISUALES
     // =====================================================================
 
     /// <summary>
@@ -356,7 +371,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 12. RECEPCIÓN DE LA ORDEN DE DISPARO
+    // 13. RECEPCIÓN DE LA ORDEN DE DISPARO
     // =====================================================================
 
     /// <summary>
@@ -404,7 +419,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 13. EJECUCIÓN DEL DISPARO
+    // 14. EJECUCIÓN DEL DISPARO
     // =====================================================================
 
     /// <summary>
@@ -449,6 +464,9 @@ public class PulseDevice : MonoBehaviour
 
         // 12.4. Activar el Muzzle Flash.
         ActivateMuzzleFlash();
+
+        // 12.4.1. Reproducir sonido del disparo.
+        PlayLaserShotSound();
 
         // 12.5. Ejecutar Raycast inmediatamente.
         Vector3 hitPoint =
@@ -513,7 +531,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 14. CONTROL DEL RETROCESO DEL ARMA
+    // 15. CONTROL DEL RETROCESO DEL ARMA
     // =====================================================================
 
     /// <summary>
@@ -632,7 +650,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 15. OBTENER LA POSICIÓN DE LA BOCA DEL ARMA
+    // 16. OBTENER LA POSICIÓN DE LA BOCA DEL ARMA
     // =====================================================================
 
     /// <summary>
@@ -654,7 +672,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 16. ACTIVACIÓN DEL MUZZLE FLASH
+    // 17. ACTIVACIÓN DEL MUZZLE FLASH
     // =====================================================================
 
     /// <summary>
@@ -701,10 +719,52 @@ public class PulseDevice : MonoBehaviour
             );
         }
     }
+        
+        // =====================================================================
+        // REPRODUCCIÓN DEL SONIDO DEL DISPARO
+        // =====================================================================
 
+        /// <summary>
+        /// Reproduce el sonido del disparo energético.
+        /// </summary>
+        private void PlayLaserShotSound()
+        {
+            if (pulseAudioSource == null)
+            {
+                Debug.LogWarning(
+                    "PULSE AUDIO: AudioSource no está asignado.",
+                    this
+                );
+
+                return;
+            }
+
+            if (laserShotClip == null)
+            {
+                Debug.LogWarning(
+                    "PULSE AUDIO: LaserShotClip no está asignado.",
+                    this
+                );
+
+                return;
+            }
+
+            pulseAudioSource.PlayOneShot(
+                laserShotClip,
+                laserShotVolume
+            );
+
+            if (enableDebugLogs)
+            {
+                Debug.Log(
+                    "PULSE AUDIO: LASER SHOT PLAYED.",
+                    this
+                );
+            }
+        }
 
     // =====================================================================
-    // 17. ANIMACIÓN DEL RAYO ENERGÉTICO
+    // 18. ANIMACIÓN DEL RAYO ENERGÉTICO
     // =====================================================================
 
     /// <summary>
@@ -809,7 +869,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 18. INSTANCIACIÓN DEL EFECTO DE IMPACTO
+    // 19. INSTANCIACIÓN DEL EFECTO DE IMPACTO
     // =====================================================================
 
     /// <summary>
@@ -898,7 +958,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 19. BÚSQUEDA DE OBJETOS DENTRO DEL PREFAB
+    // 20. BÚSQUEDA DE OBJETOS DENTRO DEL PREFAB
     // =====================================================================
 
     /// <summary>
@@ -929,7 +989,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 20. DESVANECIMIENTO DE LA MARCA DE QUEMADURA
+    // 21. DESVANECIMIENTO DE LA MARCA DE QUEMADURA
     // =====================================================================
 
     /// <summary>
@@ -993,7 +1053,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 21. CONTROL DEL COOLDOWN
+    // 22. CONTROL DEL COOLDOWN
     // =====================================================================
 
     /// <summary>
@@ -1018,7 +1078,7 @@ public class PulseDevice : MonoBehaviour
 
 
     // =====================================================================
-    // 22. MÉTODOS DE CONSULTA DEL ESTADO DEL DISPOSITIVO
+    // 23. MÉTODOS DE CONSULTA DEL ESTADO DEL DISPOSITIVO
     // =====================================================================
 
     /// <summary>

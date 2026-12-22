@@ -1,166 +1,276 @@
 
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro;
 
 /// <summary>
-/// Controla la interacción del jugador con las armas
-/// disponibles en el escenario.
+/// Controla la interacción del jugador con las armas.
+/// Incluye detección, indicador visual y sonido de recogida.
+/// THE LAST SIGNAL
 /// </summary>
 public class WeaponController : MonoBehaviour
 {
     [Header("Input System")]
-
-    [Tooltip("Asset de acciones del jugador.")]
     [SerializeField] private InputActionAsset inputActions;
 
     [Header("Player References")]
-
-    [Tooltip("Cámara principal del jugador.")]
     [SerializeField] private Camera playerCamera;
 
     [Header("Weapon References")]
-
-    [Tooltip("Contenedor del arma equipada.")]
     [SerializeField] private GameObject heldWeapon;
 
     [Header("Interaction Configuration")]
-
-    [Tooltip("Distancia máxima para recoger un arma.")]
     [SerializeField] private float interactionRange = 2.5f;
-
-    [Tooltip("Capas que pueden contener objetos recogibles.")]
     [SerializeField] private LayerMask interactionLayers = ~0;
 
-    // Referencia a la acción de interacción.
+    [Header("Interaction UI")]
+    [SerializeField] private TMP_Text interactionPrompt;
+    [SerializeField] private string pickupPromptText = "[ E ] RECOGER ARMA";
+
+    [Header("Pickup Audio")]
+    [SerializeField] private AudioSource pickupAudioSource;
+    [SerializeField] private AudioClip pickupSound;
+
+    [Range(0f, 1f)]
+    [SerializeField] private float pickupVolume = 0.8f;
+
     private InputAction interactAction;
 
-    // Controla si el jugador ya tiene un arma.
-    private bool hasWeapon = false;
+    private WeaponPickup currentPickup;
+
+    private bool hasWeapon;
+    private bool promptVisible;
 
     private void Awake()
     {
-        // Busca el mapa de acciones del jugador.
-        InputActionMap playerMap =
-            inputActions.FindActionMap("Player", true);
+        if (inputActions == null)
+        {
+            Debug.LogError(
+                "WEAPON: Input Actions no asignado.", this
+            );
+            enabled = false;
+            return;
+        }
 
-        // Busca la acción Interact.
-        interactAction =
-            playerMap.FindAction("Interact", true);
+        InputActionMap playerMap =
+            inputActions.FindActionMap("Player", false);
+
+        if (playerMap == null)
+        {
+            Debug.LogError(
+                "WEAPON: No se encontró el mapa Player.", this
+            );
+            enabled = false;
+            return;
+        }
+
+        interactAction = playerMap.FindAction("Interact", false);
+
+        if (interactAction == null)
+        {
+            Debug.LogError(
+                "WEAPON: No se encontró la acción Interact.", this
+            );
+            enabled = false;
+        }
     }
 
     private void OnEnable()
     {
-        // Suscribe el evento de interacción.
-        interactAction.performed += OnInteract;
+        if (interactAction == null)
+            return;
 
-        // Habilita exclusivamente esta acción.
+        interactAction.performed += OnInteract;
         interactAction.Enable();
     }
 
     private void OnDisable()
     {
-        // Elimina la suscripción al evento.
-        interactAction.performed -= OnInteract;
+        if (interactAction == null)
+            return;
 
-        // Deshabilita la acción.
+        interactAction.performed -= OnInteract;
         interactAction.Disable();
     }
 
     private void Start()
     {
-        // El jugador comienza sin armas.
         hasWeapon = false;
+        currentPickup = null;
 
-        // El arma equipada permanece oculta.
         if (heldWeapon != null)
         {
             heldWeapon.SetActive(false);
         }
+
+        if (interactionPrompt != null)
+        {
+            interactionPrompt.gameObject.SetActive(false);
+        }
+
+        if (pickupAudioSource == null)
+        {
+            pickupAudioSource = GetComponent<AudioSource>();
+        }
+
+        Debug.Log("WEAPON: Sistema de recogida inicializado.", this);
     }
 
-    /// <summary>
-    /// Se ejecuta cuando el jugador presiona E.
-    /// </summary>
-    private void OnInteract(
-        InputAction.CallbackContext context)
+    private void Update()
     {
-        // No permite recoger otra arma si ya tiene una.
+        if (hasWeapon)
+        {
+            HideInteractionPrompt();
+            currentPickup = null;
+            return;
+        }
+
+        RefreshPickupTarget();
+    }
+
+    // =====================================================
+    // DETECCIÓN DEL ARMA
+    // =====================================================
+
+    private void RefreshPickupTarget()
+    {
+        WeaponPickup detectedPickup = null;
+
+        if (playerCamera != null)
+        {
+            Vector3 origin = playerCamera.transform.position;
+            Vector3 direction = playerCamera.transform.forward;
+
+            if (Physics.Raycast(
+                origin,
+                direction,
+                out RaycastHit hit,
+                interactionRange,
+                interactionLayers,
+                QueryTriggerInteraction.Ignore))
+            {
+                detectedPickup =
+                    hit.collider.GetComponentInParent<WeaponPickup>();
+
+                if (detectedPickup != null &&
+                    detectedPickup.IsCollected)
+                {
+                    detectedPickup = null;
+                }
+            }
+        }
+
+        currentPickup = detectedPickup;
+
+        if (currentPickup != null)
+        {
+            ShowInteractionPrompt();
+        }
+        else
+        {
+            HideInteractionPrompt();
+        }
+    }
+
+    // =====================================================
+    // INDICADOR VISUAL
+    // =====================================================
+
+    private void ShowInteractionPrompt()
+    {
+        if (interactionPrompt == null)
+            return;
+
+        interactionPrompt.text = pickupPromptText;
+
+        if (!promptVisible)
+        {
+            interactionPrompt.gameObject.SetActive(true);
+            promptVisible = true;
+        }
+    }
+
+    private void HideInteractionPrompt()
+    {
+        if (interactionPrompt == null)
+            return;
+
+        if (promptVisible)
+        {
+            interactionPrompt.gameObject.SetActive(false);
+            promptVisible = false;
+        }
+    }
+
+    // =====================================================
+    // INTERACCIÓN
+    // =====================================================
+
+    private void OnInteract(InputAction.CallbackContext context)
+    {
         if (hasWeapon)
             return;
 
-        TryPickupWeapon();
+        // Actualizar la detección antes de recoger.
+        RefreshPickupTarget();
+
+        if (currentPickup == null)
+            return;
+
+        CollectWeapon(currentPickup);
     }
 
-    /// <summary>
-    /// Comprueba si existe un arma delante del jugador.
-    /// </summary>
-    private void TryPickupWeapon()
-    {
-        // Comprueba que exista una cámara asignada.
-        if (playerCamera == null)
-        {
-            Debug.LogWarning(
-                "WeaponController: Player Camera no asignada."
-            );
+    // =====================================================
+    // RECOGIDA DEL ARMA
+    // =====================================================
 
-            return;
-        }
-
-        // Comprueba que exista el contenedor del arma.
-        if (heldWeapon == null)
-        {
-            Debug.LogWarning(
-                "WeaponController: Held Weapon no asignada."
-            );
-
-            return;
-        }
-
-        // Origen del Raycast: centro de la cámara.
-        Vector3 origin = playerCamera.transform.position;
-
-        // Dirección: hacia donde mira el jugador.
-        Vector3 direction = playerCamera.transform.forward;
-
-        // Detecta objetos delante del jugador.
-        if (Physics.Raycast(
-            origin,
-            direction,
-            out RaycastHit hit,
-            interactionRange,
-            interactionLayers,
-            QueryTriggerInteraction.Ignore))
-        {
-            // Busca el componente en el objeto impactado
-            // o en alguno de sus padres.
-            WeaponPickup pickup =
-                hit.collider.GetComponentInParent<WeaponPickup>();
-
-            // Comprueba si el objeto es un arma recogible.
-            if (pickup != null)
-            {
-                CollectWeapon(pickup);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Recoge el arma y la equipa al jugador.
-    /// </summary>
     private void CollectWeapon(WeaponPickup pickup)
     {
-        // Intenta recoger el arma del escenario.
+        if (pickup == null || heldWeapon == null)
+            return;
+
+        // Reproducir sonido desde el jugador.
+        PlayPickupSound();
+
+        // Ejecutar la recogida del objeto del escenario.
         if (!pickup.Collect())
             return;
 
-        // Activa el arma que está frente a la cámara.
+        // Equipar el arma.
         heldWeapon.SetActive(true);
 
-        // Actualiza el estado del jugador.
         hasWeapon = true;
+        currentPickup = null;
+
+        HideInteractionPrompt();
 
         Debug.Log(
-            "WEAPON EQUIPPED: " + pickup.WeaponName
+            "WEAPON EQUIPPED: " + pickup.WeaponName,
+            this
         );
+    }
+
+    // =====================================================
+    // SONIDO DE RECOGIDA
+    // =====================================================
+
+    private void PlayPickupSound()
+    {
+        if (pickupAudioSource == null || pickupSound == null)
+            return;
+
+        pickupAudioSource.PlayOneShot(
+            pickupSound,
+            pickupVolume
+        );
+    }
+
+    // =====================================================
+    // CONSULTA DEL ESTADO
+    // =====================================================
+
+    public bool HasWeapon()
+    {
+        return hasWeapon;
     }
 }
