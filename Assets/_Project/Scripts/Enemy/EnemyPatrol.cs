@@ -5,14 +5,13 @@ using UnityEngine.AI;
 /// <summary>
 /// =====================================================================
 /// THE LAST SIGNAL
-/// SCRIPT: EnemyPatrol (IA + Legacy Animation definitivo)
+/// SCRIPT: EnemyPatrol (IA + Legacy Animation mejorado)
 /// =====================================================================
-/// - Patrulla por NavMesh con Walking_Scan_with_Sudden_Look_Back.
-/// - Gira con Walk_Turn_Left_with_Weapon cuando cambia de rumbo.
-/// - Persigue al jugador con Walking si lo ve y está lejos.
-/// - Ataca con Triple_Combo_Attack (4.333 s, 3 golpes) si está en rango.
-/// - Se detiene con PulseTarget cuando recibe el pulso.
-/// - Sin foreach sobre AnimationState (evita el crash de GC handle en Unity 6).
+/// - Patrulla: Walking_Scan_with_Sudden_Look_Back
+/// - Giro: Walk_Turn_Left_with_Weapon
+/// - Persigue al jugador: Running
+/// - Ataca: Triple_Combo_Attack (3 golpes, 10% vida por golpe)
+/// - Recibe pulso: EnemyHealth (2% vida) + PulseTarget (incapacitación)
 /// =====================================================================
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
@@ -25,10 +24,6 @@ public class EnemyPatrol : MonoBehaviour
         Atacando,
         Incapacitado
     }
-
-    // =====================================================================
-    // 01. PASEO Y EVASIÓN
-    // =====================================================================
 
     [Header("Configuración de Paseo")]
     [SerializeField, Min(1f)] private float distanciaPaseo = 8f;
@@ -43,43 +38,29 @@ public class EnemyPatrol : MonoBehaviour
     [SerializeField, Min(1f)] private float distanciaEvasion = 4f;
     [SerializeField, Range(45f, 170f)] private float anguloEvasion = 110f;
 
-
-    // =====================================================================
-    // 02. VISIÓN Y COMBATE
-    // =====================================================================
-
     [Header("Visión y Combate")]
-    [Tooltip("Transform del jugador (PLAYER_ROOT). Si está vacío se busca por Tag 'Player' o PlayerController.")]
     [SerializeField] private Transform jugador;
-
     [SerializeField, Min(1f)] private float rangoVision = 12f;
     [SerializeField, Range(20f, 360f)] private float anguloVision = 110f;
     [SerializeField] private float alturaOjos = 1.2f;
-
-    [Tooltip("Capas del entorno que bloquean la visión (Default / Environment). No hace falta marcar Enemy ni Player.")]
     [SerializeField] private LayerMask capasBloqueoVision = ~0;
 
     [SerializeField, Min(0.5f)] private float rangoAtaque = 2.2f;
-    [SerializeField, Min(0f)] private float danoPorGolpe = 10f;
+    [Tooltip("Porcentaje de vida que quita cada golpe del combo (10 = 10%).")]
+    [SerializeField, Range(1f, 100f)] private float porcentajeDanoPorGolpe = 10f;
     [SerializeField, Min(0f)] private float cooldownAtaque = 0.8f;
     [SerializeField, Min(0f)] private float margenGolpeAtaque = 0.7f;
     [SerializeField] private bool usarTresGolpesCombo = true;
 
-
-    // =====================================================================
-    // 03. ANIMACIÓN (LEGACY)
-    // =====================================================================
-
     [Header("Configuración de Animación (Legacy)")]
-    [Tooltip("Componente Animation del modelo. Si está vacío, se busca en los hijos.")]
     [SerializeField] private Animation animationLegacy;
-
     [SerializeField] private string nombreClipCaminar = "Walking_Scan_with_Sudden_Look_Back";
-    [SerializeField] private string nombreClipPersecucion = "Walking";
+    [SerializeField] private string nombreClipPersecucion = "Running";
     [SerializeField] private string nombreClipGiro = "Walk_Turn_Left_with_Weapon";
     [SerializeField] private string nombreClipAtaque = "Triple_Combo_Attack";
 
     [SerializeField, Range(0.2f, 2.5f)] private float velocidadAnimacionCaminar = 1f;
+    [SerializeField, Range(0.2f, 2.5f)] private float velocidadAnimacionPersecucion = 1f;
     [SerializeField, Min(0.1f)] private float velocidadAgenteReferencia = 3.5f;
     [SerializeField] private bool sincronizarAnimacionConVelocidad = true;
     [SerializeField] private float umbralVelocidadAnimacion = 0.15f;
@@ -88,23 +69,13 @@ public class EnemyPatrol : MonoBehaviour
     [SerializeField, Range(15f, 120f)] private float anguloUmbralGiro = 40f;
     [SerializeField, Min(0.2f)] private float duracionMaximaGiro = 2f;
     [SerializeField, Min(0.5f)] private float cooldownGiro = 2.5f;
-    [SerializeField, Min(0f)] private float velocidadTransicionAnimacion = 0.12f;
-
-
-    // =====================================================================
-    // 04. INTEGRACIÓN Y DEBUG
-    // =====================================================================
+    [SerializeField, Min(0f)] private float velocidadTransicionAnimacion = 0.18f;
 
     [Header("Integración con Combate")]
     [SerializeField] private PulseTarget pulseTarget;
 
     [Header("Depuración")]
     [SerializeField] private bool mostrarLogs = true;
-
-
-    // =====================================================================
-    // 05. VARIABLES INTERNAS
-    // =====================================================================
 
     private NavMeshAgent agent;
     private EstadoIA estadoActual = EstadoIA.Patrullando;
@@ -142,13 +113,7 @@ public class EnemyPatrol : MonoBehaviour
     private Vector3 ultimaPosicionConocidaJugador;
     private bool tieneUltimaPosicionJugador;
     private float temporizadorActualizarRutaJugador;
-
     private float temporizadorReintentoNavMesh;
-
-
-    // =====================================================================
-    // 06. CICLO DE VIDA
-    // =====================================================================
 
     private void Awake()
     {
@@ -169,6 +134,7 @@ public class EnemyPatrol : MonoBehaviour
         ResolverJugador();
         ConfigurarParametrosAgente();
         ConfigurarAnimacion();
+        ConfigurarSkinnedMeshes();
     }
 
     private void OnEnable()
@@ -187,10 +153,7 @@ public class EnemyPatrol : MonoBehaviour
     {
         if (!AsegurarAgenteEnNavMesh())
         {
-            Debug.LogWarning(
-                "[EnemyPatrol] No está sobre NavMesh al iniciar. Se reintentará en Update.",
-                this
-            );
+            Debug.LogWarning("[EnemyPatrol] No está sobre NavMesh al iniciar. Se reintentará.", this);
         }
         else
         {
@@ -223,7 +186,7 @@ public class EnemyPatrol : MonoBehaviour
         if (estaIncapacitado)
         {
             estadoActual = EstadoIA.Incapacitado;
-            ActualizarAnimacionQuieto();
+            CongelarAnimacion();
             return;
         }
 
@@ -258,7 +221,6 @@ public class EnemyPatrol : MonoBehaviour
             return;
         }
 
-        // En rango de ataque
         if (veJugador && distanciaJugador <= rangoAtaque)
         {
             if (temporizadorCooldownAtaque > 0f)
@@ -274,7 +236,6 @@ public class EnemyPatrol : MonoBehaviour
             return;
         }
 
-        // Persecución
         if (veJugador)
         {
             estadoActual = EstadoIA.Persiguiendo;
@@ -284,17 +245,11 @@ public class EnemyPatrol : MonoBehaviour
             return;
         }
 
-        // Patrulla / búsqueda
         estadoActual = EstadoIA.Patrullando;
         ActualizarPatrullaNoVeJugador();
         ActualizarAnimacionMovimiento(false);
         DetectarGiroSiCorresponde();
     }
-
-
-    // =====================================================================
-    // 07. DETECCIÓN DE JUGADOR
-    // =====================================================================
 
     private void ResolverJugador()
     {
@@ -302,10 +257,7 @@ public class EnemyPatrol : MonoBehaviour
             return;
 
         GameObject goPlayer = null;
-        try
-        {
-            goPlayer = GameObject.FindGameObjectWithTag("Player");
-        }
+        try { goPlayer = GameObject.FindGameObjectWithTag("Player"); }
         catch (UnityException) { }
 
         if (goPlayer != null)
@@ -321,10 +273,7 @@ public class EnemyPatrol : MonoBehaviour
 
     private bool PuedeVerJugador(float distancia)
     {
-        if (jugador == null)
-            return false;
-
-        if (distancia > rangoVision)
+        if (jugador == null || distancia > rangoVision)
             return false;
 
         Vector3 origen = transform.position + Vector3.up * alturaOjos;
@@ -361,23 +310,15 @@ public class EnemyPatrol : MonoBehaviour
         foreach (RaycastHit hit in hits)
         {
             Transform t = hit.transform;
-
             if (t == transform || t.IsChildOf(transform))
                 continue;
-
             if (t == jugador || t.IsChildOf(jugador))
                 return true;
-
             return false;
         }
 
         return true;
     }
-
-
-    // =====================================================================
-    // 08. PERSECUCIÓN Y PATRULLA
-    // =====================================================================
 
     private void PerseguirJugador()
     {
@@ -458,8 +399,7 @@ public class EnemyPatrol : MonoBehaviour
         horizontalVelocity.y = 0f;
         float velocidadActual = horizontalVelocity.magnitude;
 
-        if (!agent.pathPending &&
-            agent.hasPath &&
+        if (!agent.pathPending && agent.hasPath &&
             agent.remainingDistance > Mathf.Max(agent.stoppingDistance, 0.35f))
         {
             if (velocidadActual < velocidadMinimaMovimiento)
@@ -491,21 +431,11 @@ public class EnemyPatrol : MonoBehaviour
         }
     }
 
-
-    // =====================================================================
-    // 09. ATAQUE TRIPLE COMBO (4.333 s)
-    // =====================================================================
-
     private void IniciarEstadoAtaque()
     {
         if (!tieneClipAtaque)
         {
-            Debug.LogError(
-                "[EnemyPatrol] No se puede atacar: falta el clip '" + nombreClipAtaque +
-                "' en la lista Animations del componente Animation.",
-                this
-            );
-
+            Debug.LogError($"[EnemyPatrol] Falta el clip '{nombreClipAtaque}' en Animation.", this);
             estadoActual = EstadoIA.Persiguiendo;
             agent.isStopped = true;
             MirarAlJugador();
@@ -537,7 +467,6 @@ public class EnemyPatrol : MonoBehaviour
         if (usarTresGolpesCombo)
         {
             float[] fracciones = { 0.25f, 0.50f, 0.75f };
-
             for (int i = 0; i < fracciones.Length; i++)
             {
                 if (golpesAplicados <= i &&
@@ -559,24 +488,15 @@ public class EnemyPatrol : MonoBehaviour
 
         if (temporizadorAtaque >= duracionAtaqueEfectiva)
         {
-            if (animationLegacy != null && !string.IsNullOrEmpty(clipAtaqueReal))
-                animationLegacy.Stop(clipAtaqueReal);
-
             estadoAnimacionActual = "";
             estadoActual = EstadoIA.Patrullando;
 
             if (veJugador && temporizadorCooldownAtaque <= 0f)
-            {
                 IniciarEstadoAtaque();
-            }
             else if (veJugador)
-            {
                 estadoActual = EstadoIA.Persiguiendo;
-            }
             else
-            {
                 IniciarBusquedaNuevoDestino(false);
-            }
         }
     }
 
@@ -589,15 +509,19 @@ public class EnemyPatrol : MonoBehaviour
 
         if (distanciaActual <= rangoAtaque + margenGolpeAtaque)
         {
-            jugador.SendMessage("TakeDamage", danoPorGolpe, SendMessageOptions.DontRequireReceiver);
+            PlayerHealth playerHealth = jugador.GetComponentInParent<PlayerHealth>();
+            if (playerHealth != null)
+            {
+                playerHealth.RecibirDanoPorcentaje(porcentajeDanoPorGolpe);
+            }
+            else
+            {
+                // Compatibilidad con scripts antiguos que usen SendMessage.
+                jugador.SendMessage("TakeDamage", porcentajeDanoPorGolpe, SendMessageOptions.DontRequireReceiver);
+            }
 
             if (mostrarLogs)
-                Debug.Log($"[EnemyPatrol] Golpe {numeroGolpe} del combo aplicado ({danoPorGolpe} daño).", this);
-        }
-        else
-        {
-            if (mostrarLogs)
-                Debug.Log($"[EnemyPatrol] Golpe {numeroGolpe} falló: jugador fuera de rango ({distanciaActual:F2}m).", this);
+                Debug.Log($"[EnemyPatrol] Golpe {numeroGolpe} del combo aplicado (-{porcentajeDanoPorGolpe}%).", this);
         }
     }
 
@@ -612,17 +536,8 @@ public class EnemyPatrol : MonoBehaviour
             return;
 
         Quaternion rotObjetivo = Quaternion.LookRotation(dir.normalized);
-        transform.rotation = Quaternion.RotateTowards(
-            transform.rotation,
-            rotObjetivo,
-            300f * Time.deltaTime
-        );
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, rotObjetivo, 300f * Time.deltaTime);
     }
-
-
-    // =====================================================================
-    // 10. GIRO (Walk_Turn_Left_with_Weapon, 2.2 s)
-    // =====================================================================
 
     private void DetectarGiroSiCorresponde()
     {
@@ -637,7 +552,6 @@ public class EnemyPatrol : MonoBehaviour
 
         Vector3 dirMovimiento = agent.velocity;
         dirMovimiento.y = 0f;
-
         if (dirMovimiento.sqrMagnitude < 0.001f)
             return;
 
@@ -650,16 +564,8 @@ public class EnemyPatrol : MonoBehaviour
 
             ReproducirClip(clipGiroReal, true, velocidadTransicionAnimacion);
             estadoAnimacionActual = clipGiroReal;
-
-            if (mostrarLogs)
-                Debug.Log("[EnemyPatrol] Reproduciendo Walk_Turn_Left_with_Weapon.", this);
         }
     }
-
-
-    // =====================================================================
-    // 11. NAVEGACIÓN / BÚSQUEDA DE DESTINO
-    // =====================================================================
 
     private void IniciarBusquedaNuevoDestino(bool esEvasion)
     {
@@ -669,22 +575,11 @@ public class EnemyPatrol : MonoBehaviour
         if (BuscarPuntoNavMeshValido(out Vector3 destino, esEvasion))
         {
             agent.SetDestination(destino);
-
-            if (mostrarLogs)
-                Debug.Log(
-                    esEvasion
-                        ? $"[EnemyPatrol] Evasión hacia: {destino}"
-                        : $"[EnemyPatrol] Nuevo destino: {destino}",
-                    this
-                );
         }
         else
         {
             estaEsperando = true;
             temporizadorEspera = 0f;
-
-            if (mostrarLogs)
-                Debug.LogWarning("[EnemyPatrol] No se encontró destino válido en NavMesh. Reintentando...", this);
         }
     }
 
@@ -746,12 +641,8 @@ public class EnemyPatrol : MonoBehaviour
         if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 10f, NavMesh.AllAreas))
         {
             agent.Warp(hit.position);
-
             if (agent.isOnNavMesh)
-            {
-                Debug.Log("[EnemyPatrol] Agente reubicado en el NavMesh con Warp.", this);
                 return true;
-            }
         }
 
         return false;
@@ -769,10 +660,18 @@ public class EnemyPatrol : MonoBehaviour
             agent.stoppingDistance = 0.15f;
     }
 
-
-    // =====================================================================
-    // 12. ANIMACIÓN LEGACY (SIN foreach sobre AnimationState)
-    // =====================================================================
+    private void ConfigurarSkinnedMeshes()
+    {
+        // Evita que el personaje desaparezca por culling de bounds al animarse.
+        SkinnedMeshRenderer[] renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        foreach (SkinnedMeshRenderer smr in renderers)
+        {
+            if (smr != null)
+            {
+                smr.updateWhenOffscreen = true;
+            }
+        }
+    }
 
     private void ConfigurarAnimacion()
     {
@@ -828,18 +727,6 @@ public class EnemyPatrol : MonoBehaviour
             if (clipGiro != null)
                 duracionClipGiro = Mathf.Max(0.2f, clipGiro.length);
         }
-
-        if (!tieneClipCaminar)
-            Debug.LogWarning($"[EnemyPatrol] No se encontró el clip '{nombreClipCaminar}' en Animation.", this);
-
-        if (!tieneClipPersecucion)
-            Debug.LogWarning($"[EnemyPatrol] No se encontró el clip '{nombreClipPersecucion}' en Animation.", this);
-
-        if (!tieneClipGiro)
-            Debug.LogWarning($"[EnemyPatrol] No se encontró el clip '{nombreClipGiro}' en Animation.", this);
-
-        if (!tieneClipAtaque)
-            Debug.LogWarning($"[EnemyPatrol] No se encontró el clip '{nombreClipAtaque}' en Animation.", this);
     }
 
     private string ResolverClip(string nombreBuscado)
@@ -848,8 +735,6 @@ public class EnemyPatrol : MonoBehaviour
             return null;
 
         nombreBuscado = nombreBuscado.Trim();
-
-        // Coincidencia exacta por nombre de estado/clip.
         if (animationLegacy.GetClip(nombreBuscado) != null)
             return nombreBuscado;
 
@@ -868,10 +753,7 @@ public class EnemyPatrol : MonoBehaviour
         estado.wrapMode = loop ? WrapMode.Loop : WrapMode.Once;
         estado.speed = 1f;
 
-        if (!animationLegacy.isPlaying)
-            animationLegacy.Play(nombreClip);
-        else
-            animationLegacy.CrossFade(nombreClip, fade);
+        animationLegacy.CrossFade(nombreClip, fade);
     }
 
     private void ActualizarAnimacionMovimiento(bool persiguiendo)
@@ -892,8 +774,7 @@ public class EnemyPatrol : MonoBehaviour
         Vector3 horizontalVelocity = agent.velocity;
         horizontalVelocity.y = 0f;
         float velocidadReal = horizontalVelocity.magnitude;
-
-        bool caminando = !estaEsperando && velocidadReal > umbralVelocidadAnimacion;
+        bool caminando = velocidadReal > umbralVelocidadAnimacion && !estaEsperando;
 
         if (caminando)
         {
@@ -917,46 +798,35 @@ public class EnemyPatrol : MonoBehaviour
                 if (sincronizarAnimacionConVelocidad)
                     factor = agent.speed / Mathf.Max(0.1f, velocidadAgenteReferencia);
 
-                estado.speed = Mathf.Clamp(velocidadAnimacionCaminar * factor, 0.2f, 2.5f);
+                float baseSpeed = persiguiendo ? velocidadAnimacionPersecucion : velocidadAnimacionCaminar;
+                estado.speed = Mathf.Clamp(baseSpeed * factor, 0.2f, 2.5f);
             }
         }
-        else
+        else if (tieneClipCaminar)
         {
-            if (animationLegacy.isPlaying && !string.IsNullOrEmpty(estadoAnimacionActual))
+            // En lugar de Stop() (que resetea la pose y hace parpadear/desaparecer),
+            // mantenemos el clip de caminar con velocidad muy baja o 0.
+            if (estadoAnimacionActual != clipCaminarReal)
             {
-                if (estadoAnimacionActual == clipCaminarReal ||
-                    estadoAnimacionActual == clipPersecucionReal ||
-                    estadoAnimacionActual == clipGiroReal ||
-                    estadoAnimacionActual == clipAtaqueReal)
-                {
-                    animationLegacy.Stop(estadoAnimacionActual);
-                }
+                ReproducirClip(clipCaminarReal, true, velocidadTransicionAnimacion);
+                estadoAnimacionActual = clipCaminarReal;
             }
 
-            estadoAnimacionActual = "";
+            AnimationState estado = animationLegacy[clipCaminarReal];
+            if (estado != null)
+                estado.speed = 0.05f;
         }
     }
 
-    private void ActualizarAnimacionQuieto()
+    private void CongelarAnimacion()
     {
-        if (animationLegacy == null)
+        if (animationLegacy == null || string.IsNullOrEmpty(estadoAnimacionActual))
             return;
 
-        if (!string.IsNullOrEmpty(estadoAnimacionActual))
-        {
-            animationLegacy.Stop(estadoAnimacionActual);
-            estadoAnimacionActual = "";
-        }
-        else
-        {
-            animationLegacy.Stop();
-        }
+        AnimationState estado = animationLegacy[estadoAnimacionActual];
+        if (estado != null)
+            estado.speed = 0f;
     }
-
-
-    // =====================================================================
-    // 13. REACCIÓN AL PULSO
-    // =====================================================================
 
     private void OnIncapacitationChanged(bool isIncapacitated)
     {
@@ -970,7 +840,7 @@ public class EnemyPatrol : MonoBehaviour
             estadoActual = EstadoIA.Incapacitado;
             enGiro = false;
             agent.isStopped = true;
-            ActualizarAnimacionQuieto();
+            CongelarAnimacion();
         }
         else
         {
