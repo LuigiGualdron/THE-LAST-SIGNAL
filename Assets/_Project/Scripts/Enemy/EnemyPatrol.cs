@@ -5,13 +5,14 @@ using UnityEngine.AI;
 /// <summary>
 /// =====================================================================
 /// THE LAST SIGNAL
-/// SCRIPT: EnemyPatrol (IA + Legacy Animation mejorado)
+/// SCRIPT: EnemyPatrol (IA + Legacy Animation + Audio de Pasos)
 /// =====================================================================
 /// - Patrulla: Walking_Scan_with_Sudden_Look_Back
 /// - Giro: Walk_Turn_Left_with_Weapon
 /// - Persigue al jugador: Running
 /// - Ataca: Triple_Combo_Attack (3 golpes, 10% vida por golpe)
-/// - Recibe pulso: EnemyHealth (2% vida) + PulseTarget (incapacitación)
+/// - Audio: reproduce "Walking on metal" al caminar/perseguir
+/// - Recibe pulso: EnemyHealth (2% vida) + PulseTarget
 /// =====================================================================
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
@@ -71,11 +72,47 @@ public class EnemyPatrol : MonoBehaviour
     [SerializeField, Min(0.5f)] private float cooldownGiro = 2.5f;
     [SerializeField, Min(0f)] private float velocidadTransicionAnimacion = 0.18f;
 
+    // =====================================================================
+    // AUDIO DE CAMINAR
+    // =====================================================================
+
+    [Header("Audio de Caminar / Pasos")]
+    [Tooltip("AudioSource del enemigo. Si está vacío, se busca o se crea automáticamente.")]
+    [SerializeField] private AudioSource walkingAudioSource;
+
+    [Tooltip("Clip de pasos (ej. Walking on metal). Si está vacío, usa el clip del AudioSource.")]
+    [SerializeField] private AudioClip walkingClip;
+
+    [Tooltip("Volumen al patrullar/caminar.")]
+    [SerializeField, Range(0f, 1f)] private float walkingVolume = 0.65f;
+
+    [Tooltip("Multiplicador de volumen cuando persigue al jugador (Running).")]
+    [SerializeField, Range(0.5f, 2f)] private float runVolumeMultiplier = 1.25f;
+
+    [Tooltip("Tono mínimo del audio al caminar lento.")]
+    [SerializeField, Range(0.5f, 1.5f)] private float minPitch = 0.85f;
+
+    [Tooltip("Tono máximo del audio al correr/perseguir.")]
+    [SerializeField, Range(0.8f, 2f)] private float maxPitch = 1.15f;
+
+    [Tooltip("Velocidad de suavizado del volumen/pitch al arrancar o detenerse.")]
+    [SerializeField, Min(0.1f)] private float audioFadeSpeed = 6f;
+
+    [Tooltip("Si el clip es un solo paso corto, activa esto para reproducirlo por intervalos en vez de en bucle continuo.")]
+    [SerializeField] private bool usarPasosPorIntervalo = false;
+
+    [Tooltip("Tiempo entre pasos cuando 'Usar Pasos Por Intervalo' está activo.")]
+    [SerializeField, Min(0.1f)] private float intervaloPasos = 0.55f;
+
     [Header("Integración con Combate")]
     [SerializeField] private PulseTarget pulseTarget;
 
     [Header("Depuración")]
     [SerializeField] private bool mostrarLogs = true;
+
+    // =====================================================================
+    // VARIABLES INTERNAS
+    // =====================================================================
 
     private NavMeshAgent agent;
     private EstadoIA estadoActual = EstadoIA.Patrullando;
@@ -115,6 +152,15 @@ public class EnemyPatrol : MonoBehaviour
     private float temporizadorActualizarRutaJugador;
     private float temporizadorReintentoNavMesh;
 
+    // Audio
+    private float temporizadorPasos;
+    private float volumenActualAudio;
+    private bool audioCaminandoActivo;
+
+    // =====================================================================
+    // CICLO DE VIDA
+    // =====================================================================
+
     private void Awake()
     {
         agent = GetComponent<NavMeshAgent>();
@@ -135,6 +181,7 @@ public class EnemyPatrol : MonoBehaviour
         ConfigurarParametrosAgente();
         ConfigurarAnimacion();
         ConfigurarSkinnedMeshes();
+        ConfigurarAudio();
     }
 
     private void OnEnable()
@@ -147,6 +194,8 @@ public class EnemyPatrol : MonoBehaviour
     {
         if (pulseTarget != null)
             pulseTarget.IncapacitationChanged -= OnIncapacitationChanged;
+
+        DetenerAudioInmediato();
     }
 
     private void Start()
@@ -187,6 +236,7 @@ public class EnemyPatrol : MonoBehaviour
         {
             estadoActual = EstadoIA.Incapacitado;
             CongelarAnimacion();
+            ActualizarAudioCaminar(false, false);
             return;
         }
 
@@ -218,6 +268,7 @@ public class EnemyPatrol : MonoBehaviour
         if (estadoActual == EstadoIA.Atacando)
         {
             ProcesarAtaque(veJugador, distanciaJugador);
+            ActualizarAudioCaminar(false, false);
             return;
         }
 
@@ -229,10 +280,12 @@ public class EnemyPatrol : MonoBehaviour
                 agent.isStopped = true;
                 MirarAlJugador();
                 ActualizarAnimacionMovimiento(false);
+                ActualizarAudioCaminar(false, false);
                 return;
             }
 
             IniciarEstadoAtaque();
+            ActualizarAudioCaminar(false, false);
             return;
         }
 
@@ -242,6 +295,7 @@ public class EnemyPatrol : MonoBehaviour
             PerseguirJugador();
             ActualizarAnimacionMovimiento(true);
             DetectarGiroSiCorresponde();
+            ActualizarAudioCaminar(true, true);
             return;
         }
 
@@ -249,7 +303,12 @@ public class EnemyPatrol : MonoBehaviour
         ActualizarPatrullaNoVeJugador();
         ActualizarAnimacionMovimiento(false);
         DetectarGiroSiCorresponde();
+        ActualizarAudioCaminar(!estaEsperando, false);
     }
+
+    // =====================================================================
+    // DETECCIÓN DE JUGADOR
+    // =====================================================================
 
     private void ResolverJugador()
     {
@@ -319,6 +378,10 @@ public class EnemyPatrol : MonoBehaviour
 
         return true;
     }
+
+    // =====================================================================
+    // PERSECUCIÓN Y PATRULLA
+    // =====================================================================
 
     private void PerseguirJugador()
     {
@@ -431,6 +494,10 @@ public class EnemyPatrol : MonoBehaviour
         }
     }
 
+    // =====================================================================
+    // ATAQUE TRIPLE COMBO
+    // =====================================================================
+
     private void IniciarEstadoAtaque()
     {
         if (!tieneClipAtaque)
@@ -452,9 +519,6 @@ public class EnemyPatrol : MonoBehaviour
 
         ReproducirClip(clipAtaqueReal, false, velocidadTransicionAnimacion);
         estadoAnimacionActual = clipAtaqueReal;
-
-        if (mostrarLogs)
-            Debug.Log($"[EnemyPatrol] Iniciando Triple_Combo_Attack ({duracionAtaqueEfectiva:F2}s).", this);
     }
 
     private void ProcesarAtaque(bool veJugador, float distanciaJugador)
@@ -511,17 +575,12 @@ public class EnemyPatrol : MonoBehaviour
         {
             PlayerHealth playerHealth = jugador.GetComponentInParent<PlayerHealth>();
             if (playerHealth != null)
-            {
                 playerHealth.RecibirDanoPorcentaje(porcentajeDanoPorGolpe);
-            }
             else
-            {
-                // Compatibilidad con scripts antiguos que usen SendMessage.
                 jugador.SendMessage("TakeDamage", porcentajeDanoPorGolpe, SendMessageOptions.DontRequireReceiver);
-            }
 
             if (mostrarLogs)
-                Debug.Log($"[EnemyPatrol] Golpe {numeroGolpe} del combo aplicado (-{porcentajeDanoPorGolpe}%).", this);
+                Debug.Log($"[EnemyPatrol] Golpe {numeroGolpe} aplicado (-{porcentajeDanoPorGolpe}%).", this);
         }
     }
 
@@ -538,6 +597,10 @@ public class EnemyPatrol : MonoBehaviour
         Quaternion rotObjetivo = Quaternion.LookRotation(dir.normalized);
         transform.rotation = Quaternion.RotateTowards(transform.rotation, rotObjetivo, 300f * Time.deltaTime);
     }
+
+    // =====================================================================
+    // GIRO
+    // =====================================================================
 
     private void DetectarGiroSiCorresponde()
     {
@@ -566,6 +629,10 @@ public class EnemyPatrol : MonoBehaviour
             estadoAnimacionActual = clipGiroReal;
         }
     }
+
+    // =====================================================================
+    // NAVEGACIÓN
+    // =====================================================================
 
     private void IniciarBusquedaNuevoDestino(bool esEvasion)
     {
@@ -662,16 +729,17 @@ public class EnemyPatrol : MonoBehaviour
 
     private void ConfigurarSkinnedMeshes()
     {
-        // Evita que el personaje desaparezca por culling de bounds al animarse.
         SkinnedMeshRenderer[] renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
         foreach (SkinnedMeshRenderer smr in renderers)
         {
             if (smr != null)
-            {
                 smr.updateWhenOffscreen = true;
-            }
         }
     }
+
+    // =====================================================================
+    // ANIMACIÓN LEGACY
+    // =====================================================================
 
     private void ConfigurarAnimacion()
     {
@@ -804,8 +872,6 @@ public class EnemyPatrol : MonoBehaviour
         }
         else if (tieneClipCaminar)
         {
-            // En lugar de Stop() (que resetea la pose y hace parpadear/desaparecer),
-            // mantenemos el clip de caminar con velocidad muy baja o 0.
             if (estadoAnimacionActual != clipCaminarReal)
             {
                 ReproducirClip(clipCaminarReal, true, velocidadTransicionAnimacion);
@@ -828,6 +894,136 @@ public class EnemyPatrol : MonoBehaviour
             estado.speed = 0f;
     }
 
+    // =====================================================================
+    // AUDIO DE CAMINAR
+    // =====================================================================
+
+    private void ConfigurarAudio()
+    {
+        if (walkingAudioSource == null)
+            walkingAudioSource = GetComponent<AudioSource>();
+        if (walkingAudioSource == null)
+            walkingAudioSource = GetComponentInChildren<AudioSource>();
+        if (walkingAudioSource == null)
+            walkingAudioSource = gameObject.AddComponent<AudioSource>();
+
+        walkingAudioSource.playOnAwake = false;
+        walkingAudioSource.dopplerLevel = 0f;
+
+        if (walkingClip == null)
+            walkingClip = walkingAudioSource.clip;
+
+        if (walkingClip != null)
+        {
+            walkingAudioSource.clip = walkingClip;
+            walkingAudioSource.loop = !usarPasosPorIntervalo;
+        }
+
+        walkingAudioSource.volume = 0f;
+        volumenActualAudio = 0f;
+        audioCaminandoActivo = false;
+    }
+
+    private void ActualizarAudioCaminar(bool deberiaCaminar, bool persiguiendo)
+    {
+        if (walkingAudioSource == null || walkingClip == null)
+            return;
+
+        bool moviendoReal = deberiaCaminar &&
+                            !estaIncapacitado &&
+                            estadoActual != EstadoIA.Atacando &&
+                            agent != null &&
+                            agent.velocity.magnitude > umbralVelocidadAnimacion;
+
+        if (usarPasosPorIntervalo)
+        {
+            ActualizarAudioPorIntervalo(moviendoReal, persiguiendo);
+            return;
+        }
+
+        float volumenObjetivo = 0f;
+        float pitchObjetivo = 1f;
+
+        if (moviendoReal)
+        {
+            float velocidad = agent.velocity.magnitude;
+            float factorVel = Mathf.Clamp01(velocidad / Mathf.Max(0.1f, agent.speed));
+
+            volumenObjetivo = walkingVolume * (persiguiendo ? runVolumeMultiplier : 1f);
+            volumenObjetivo = Mathf.Clamp01(volumenObjetivo);
+
+            pitchObjetivo = Mathf.Lerp(minPitch, maxPitch, factorVel);
+
+            if (!audioCaminandoActivo || !walkingAudioSource.isPlaying)
+            {
+                walkingAudioSource.clip = walkingClip;
+                walkingAudioSource.loop = true;
+                walkingAudioSource.pitch = pitchObjetivo;
+                walkingAudioSource.volume = 0f;
+                walkingAudioSource.Play();
+                audioCaminandoActivo = true;
+            }
+        }
+
+        volumenActualAudio = Mathf.MoveTowards(
+            volumenActualAudio,
+            volumenObjetivo,
+            audioFadeSpeed * Time.deltaTime
+        );
+
+        walkingAudioSource.volume = volumenActualAudio;
+        walkingAudioSource.pitch = Mathf.MoveTowards(
+            walkingAudioSource.pitch,
+            pitchObjetivo,
+            audioFadeSpeed * 0.5f * Time.deltaTime
+        );
+
+        if (!moviendoReal && volumenActualAudio <= 0.001f)
+        {
+            if (walkingAudioSource.isPlaying)
+                walkingAudioSource.Stop();
+
+            audioCaminandoActivo = false;
+        }
+    }
+
+    private void ActualizarAudioPorIntervalo(bool moviendo, bool persiguiendo)
+    {
+        if (!moviendo)
+        {
+            temporizadorPasos = 0f;
+            return;
+        }
+
+        temporizadorPasos -= Time.deltaTime;
+        if (temporizadorPasos <= 0f)
+        {
+            float vol = Mathf.Clamp01(walkingVolume * (persiguiendo ? runVolumeMultiplier : 1f));
+            float pitch = persiguiendo ? maxPitch : minPitch;
+
+            walkingAudioSource.pitch = pitch;
+            walkingAudioSource.PlayOneShot(walkingClip, vol);
+
+            temporizadorPasos = persiguiendo
+                ? Mathf.Max(0.15f, intervaloPasos * 0.8f)
+                : intervaloPasos;
+        }
+    }
+
+    private void DetenerAudioInmediato()
+    {
+        if (walkingAudioSource != null && walkingAudioSource.isPlaying)
+            walkingAudioSource.Stop();
+
+        volumenActualAudio = 0f;
+        audioCaminandoActivo = false;
+        temporizadorPasos = 0f;
+    }
+
+    // =====================================================================
+    // PULSO / INCAPACITACIÓN
+    // =====================================================================
+
     private void OnIncapacitationChanged(bool isIncapacitated)
     {
         estaIncapacitado = isIncapacitated;
@@ -841,6 +1037,7 @@ public class EnemyPatrol : MonoBehaviour
             enGiro = false;
             agent.isStopped = true;
             CongelarAnimacion();
+            ActualizarAudioCaminar(false, false);
         }
         else
         {
