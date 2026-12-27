@@ -879,6 +879,11 @@ public class PulseDevice : MonoBehaviour
     /// <param name="hit">Información del impacto detectado.</param>
     private void SpawnImpactEffect(RaycastHit hit)
     {
+        EnemyHealth enemyHealth = hit.collider.GetComponentInParent<EnemyHealth>();
+        if (enemyHealth != null)
+        {
+            enemyHealth.RecibirDisparoPulso();
+        }
         if (impactEffectPrefab == null)
         {
             Debug.LogWarning(
