@@ -2,10 +2,11 @@
 using UnityEngine;
 
 /// <summary>
-/// Gestiona el arma que se encuentra disponible para recoger
-/// dentro del escenario.
+/// Gestiona el arma disponible en el escenario.
+/// Implementa el sistema general de interacción.
+/// THE LAST SIGNAL - Unity 6
 /// </summary>
-public class WeaponPickup : MonoBehaviour
+public class WeaponPickup : MonoBehaviour, IInteractable
 {
     [Header("Pickup Configuration")]
 
@@ -15,33 +16,59 @@ public class WeaponPickup : MonoBehaviour
     [Tooltip("Modelo visible del arma en el escenario.")]
     [SerializeField] private GameObject pickupModel;
 
-    private bool isCollected = false;
+    [Tooltip("Controlador encargado de equipar el arma.")]
+    [SerializeField] private WeaponController weaponController;
 
-    /// <summary>
-    /// Indica si el arma ya fue recogida.
-    /// </summary>
+    private bool isCollected;
+
     public bool IsCollected => isCollected;
 
-    /// <summary>
-    /// Devuelve el nombre del arma.
-    /// </summary>
     public string WeaponName => weaponName;
 
-    /// <summary>
-    /// Ejecuta la recogida del arma.
-    /// </summary>
+    // =========================================
+    // INTERFAZ DE INTERACCIÓN
+    // =========================================
+
+    public bool CanInteract()
+    {
+        return !isCollected &&
+               weaponController != null &&
+               !weaponController.HasWeapon();
+    }
+
+    public string GetInteractionPrompt()
+    {
+        return "[ E ] RECOGER ARMA";
+    }
+
+    public void Interact()
+    {
+        if (!CanInteract())
+            return;
+
+        weaponController.TryCollectWeapon(this);
+    }
+
+    // =========================================
+    // RECOGIDA
+    // =========================================
+
     public bool Collect()
     {
-        // Evita recoger varias veces la misma arma.
         if (isCollected)
             return false;
 
         isCollected = true;
 
-        // Desactiva el objeto que estaba en el escenario.
+        if (pickupModel != null)
+            pickupModel.SetActive(false);
+
         gameObject.SetActive(false);
 
-        Debug.Log("WEAPON PICKED UP: " + weaponName);
+        Debug.Log(
+            "WEAPON PICKED UP: " + weaponName,
+            this
+        );
 
         return true;
     }

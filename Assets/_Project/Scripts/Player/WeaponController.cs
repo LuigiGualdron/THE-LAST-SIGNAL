@@ -1,31 +1,15 @@
 
 using UnityEngine;
-using UnityEngine.InputSystem;
-using TMPro;
 
 /// <summary>
-/// Controla la interacción del jugador con las armas.
-/// Incluye detección, indicador visual y sonido de recogida.
-/// THE LAST SIGNAL
+/// Controla el equipamiento del arma del jugador.
+/// La detección e interacción se delegan a InteractionSystem.
+/// THE LAST SIGNAL - Unity 6
 /// </summary>
 public class WeaponController : MonoBehaviour
 {
-    [Header("Input System")]
-    [SerializeField] private InputActionAsset inputActions;
-
-    [Header("Player References")]
-    [SerializeField] private Camera playerCamera;
-
     [Header("Weapon References")]
     [SerializeField] private GameObject heldWeapon;
-
-    [Header("Interaction Configuration")]
-    [SerializeField] private float interactionRange = 2.5f;
-    [SerializeField] private LayerMask interactionLayers = ~0;
-
-    [Header("Interaction UI")]
-    [SerializeField] private TMP_Text interactionPrompt;
-    [SerializeField] private string pickupPromptText = "[ E ] RECOGER ARMA";
 
     [Header("Pickup Audio")]
     [SerializeField] private AudioSource pickupAudioSource;
@@ -34,225 +18,91 @@ public class WeaponController : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float pickupVolume = 0.8f;
 
-    private InputAction interactAction;
-
-    private WeaponPickup currentPickup;
+    [Header("Inventory Reference")]
+    [SerializeField] private InventoryManager inventoryManager;
 
     private bool hasWeapon;
-    private bool promptVisible;
 
     private void Awake()
     {
-        if (inputActions == null)
+        if (heldWeapon == null)
         {
             Debug.LogError(
-                "WEAPON: Input Actions no asignado.", this
+                "WEAPON: Held Weapon no asignado.", this
             );
-            enabled = false;
-            return;
         }
-
-        InputActionMap playerMap =
-            inputActions.FindActionMap("Player", false);
-
-        if (playerMap == null)
-        {
-            Debug.LogError(
-                "WEAPON: No se encontró el mapa Player.", this
-            );
-            enabled = false;
-            return;
-        }
-
-        interactAction = playerMap.FindAction("Interact", false);
-
-        if (interactAction == null)
-        {
-            Debug.LogError(
-                "WEAPON: No se encontró la acción Interact.", this
-            );
-            enabled = false;
-        }
-    }
-
-    private void OnEnable()
-    {
-        if (interactAction == null)
-            return;
-
-        interactAction.performed += OnInteract;
-        interactAction.Enable();
-    }
-
-    private void OnDisable()
-    {
-        if (interactAction == null)
-            return;
-
-        interactAction.performed -= OnInteract;
-        interactAction.Disable();
     }
 
     private void Start()
     {
         hasWeapon = false;
-        currentPickup = null;
 
         if (heldWeapon != null)
-        {
             heldWeapon.SetActive(false);
-        }
-
-        if (interactionPrompt != null)
-        {
-            interactionPrompt.gameObject.SetActive(false);
-        }
 
         if (pickupAudioSource == null)
-        {
             pickupAudioSource = GetComponent<AudioSource>();
-        }
 
-        Debug.Log("WEAPON: Sistema de recogida inicializado.", this);
+        Debug.Log(
+            "WEAPON: Sistema de equipamiento inicializado.", this
+        );
     }
 
-    private void Update()
-    {
-        if (hasWeapon)
-        {
-            HideInteractionPrompt();
-            currentPickup = null;
-            return;
-        }
+    // =========================================
+    // EQUIPAMIENTO
+    // =========================================
 
-        RefreshPickupTarget();
-    }
-
-    // =====================================================
-    // DETECCIÓN DEL ARMA
-    // =====================================================
-
-    private void RefreshPickupTarget()
-    {
-        WeaponPickup detectedPickup = null;
-
-        if (playerCamera != null)
-        {
-            Vector3 origin = playerCamera.transform.position;
-            Vector3 direction = playerCamera.transform.forward;
-
-            if (Physics.Raycast(
-                origin,
-                direction,
-                out RaycastHit hit,
-                interactionRange,
-                interactionLayers,
-                QueryTriggerInteraction.Ignore))
-            {
-                detectedPickup =
-                    hit.collider.GetComponentInParent<WeaponPickup>();
-
-                if (detectedPickup != null &&
-                    detectedPickup.IsCollected)
-                {
-                    detectedPickup = null;
-                }
-            }
-        }
-
-        currentPickup = detectedPickup;
-
-        if (currentPickup != null)
-        {
-            ShowInteractionPrompt();
-        }
-        else
-        {
-            HideInteractionPrompt();
-        }
-    }
-
-    // =====================================================
-    // INDICADOR VISUAL
-    // =====================================================
-
-    private void ShowInteractionPrompt()
-    {
-        if (interactionPrompt == null)
-            return;
-
-        interactionPrompt.text = pickupPromptText;
-
-        if (!promptVisible)
-        {
-            interactionPrompt.gameObject.SetActive(true);
-            promptVisible = true;
-        }
-    }
-
-    private void HideInteractionPrompt()
-    {
-        if (interactionPrompt == null)
-            return;
-
-        if (promptVisible)
-        {
-            interactionPrompt.gameObject.SetActive(false);
-            promptVisible = false;
-        }
-    }
-
-    // =====================================================
-    // INTERACCIÓN
-    // =====================================================
-
-    private void OnInteract(InputAction.CallbackContext context)
-    {
-        if (hasWeapon)
-            return;
-
-        // Actualizar la detección antes de recoger.
-        RefreshPickupTarget();
-
-        if (currentPickup == null)
-            return;
-
-        CollectWeapon(currentPickup);
-    }
-
-    // =====================================================
-    // RECOGIDA DEL ARMA
-    // =====================================================
-
-    private void CollectWeapon(WeaponPickup pickup)
+    public bool TryCollectWeapon(WeaponPickup pickup)
     {
         if (pickup == null || heldWeapon == null)
-            return;
+            return false;
 
-        // Reproducir sonido desde el jugador.
-        PlayPickupSound();
+        if (inventoryManager == null)
+        {
+            Debug.LogError(
+                "WEAPON: InventoryManager no asignado.", this
+            );
+            return false;
+        }
 
-        // Ejecutar la recogida del objeto del escenario.
+        if (hasWeapon ||
+            inventoryManager.HasItem("LASER_PISTOL"))
+            return false;
+
+        // Registrar el arma en el inventario.
+        bool added = inventoryManager.AddItem(
+            "LASER_PISTOL",
+            pickup.WeaponName,
+            "WEAPON",
+            false
+        );
+
+        if (!added)
+            return false;
+
+        // Confirmar recogida física.
         if (!pickup.Collect())
-            return;
+        {
+            inventoryManager.RemoveItem("LASER_PISTOL");
+            return false;
+        }
 
-        // Equipar el arma.
         heldWeapon.SetActive(true);
-
         hasWeapon = true;
-        currentPickup = null;
 
-        HideInteractionPrompt();
+        PlayPickupSound();
 
         Debug.Log(
             "WEAPON EQUIPPED: " + pickup.WeaponName,
             this
         );
+
+        return true;
     }
 
-    // =====================================================
-    // SONIDO DE RECOGIDA
-    // =====================================================
+    // =========================================
+    // SONIDO
+    // =========================================
 
     private void PlayPickupSound()
     {
@@ -265,9 +115,9 @@ public class WeaponController : MonoBehaviour
         );
     }
 
-    // =====================================================
-    // CONSULTA DEL ESTADO
-    // =====================================================
+    // =========================================
+    // CONSULTA
+    // =========================================
 
     public bool HasWeapon()
     {
