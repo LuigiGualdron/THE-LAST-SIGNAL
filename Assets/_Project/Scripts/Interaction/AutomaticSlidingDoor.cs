@@ -9,7 +9,7 @@ using TMPro;
 /// audio electromecánico y autorización de acceso.
 /// THE LAST SIGNAL - CUN
 /// </summary>
-public class AutomaticSlidingDoor : MonoBehaviour
+public class AutomaticSlidingDoor : MonoBehaviour, IInteractable
 {
     // =====================================================
     // 01. REFERENCIAS DE LA PUERTA
@@ -210,14 +210,7 @@ public class AutomaticSlidingDoor : MonoBehaviour
             }
         }
 
-        // Detectar interacción del jugador.
-        if (playerInRange &&
-            Keyboard.current != null &&
-            Keyboard.current.eKey.wasPressedThisFrame)
-        {
-            ToggleDoor();
-        }
-
+        
         // Calcular posición objetivo.
         Vector3 targetPosition = isOpen
             ? openPosition
@@ -403,6 +396,29 @@ public class AutomaticSlidingDoor : MonoBehaviour
         );
     }
 
+    // =====================================================
+    // 14.5. INTEGRACIÓN CON INTERACTABLE
+    // =====================================================
+
+    public bool CanInteract()
+    {
+        return isInitialized && !isLocked;
+    }
+
+    public string GetInteractionPrompt()
+    {
+        return isLocked
+            ? "[ E ] ACCESO RESTRINGIDO"
+            : "[ E ] INTERACTUAR";
+    }
+
+    public void Interact()
+    {
+        if (!CanInteract())
+            return;
+
+        ToggleDoor();
+    }
 
     // =====================================================
     // 15. MÉTODOS PÚBLICOS DE AUTORIZACIÓN
@@ -469,7 +485,6 @@ public class AutomaticSlidingDoor : MonoBehaviour
             Debug.Log(message, this);
         }
     }
-
 
     // =====================================================
     // FIN AUTOMATIC SLIDING DOOR
